@@ -1,0 +1,27 @@
+[project]
+name = "clearbook"
+version = "0.1.0"
+description = "清账 (Clearbook)：确定性规则优先 + 受控 Agent 兜底的跨源对账与异常核查工作台"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi==0.165.0",
+    "httpx==0.29.0",
+    "uvicorn[standard]==0.55.0",
+]
+
+[project.scripts]
+clearbook = "clearbook.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
