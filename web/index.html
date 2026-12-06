@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>清账 Clearbook — 跨源对账与异常核查工作台</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand-block">
+        <span class="brand-seal">清</span>
+        <h1 class="brand-title">清账</h1>
+        <span class="brand-sub">确定性清算引擎 · 受控异常取证与复式平账工作台</span>
+      </div>
+      <div class="toolbar">
+        <select id="workspaceSelect" class="ws-select" aria-label="选择工作区"></select>
+        <button id="btnOpenImport" class="btn">导入 CSV 账单</button>
+        <button id="btnRerun" class="btn btn-primary">重跑对账与取证</button>
+        <a id="btnExportJournal" class="btn" href="#" target="_blank">导出清算分录 CSV</a>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-strip">
+    <div class="nav-inner">
+      <button class="tab-btn active" data-tab="overview">清算总览与恒等式</button>
+      <button class="tab-btn" data-tab="exceptions">
+        异常核查与审批门禁 <span id="navExcCount" class="badge-count">0</span>
+      </button>
+      <button class="tab-btn" data-tab="matches">四级勾稽明细</button>
+      <button class="tab-btn" data-tab="journal">复式清算分录</button>
+      <button class="tab-btn" data-tab="eval">三基线评测与审计链</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- Tab 1: Overview -->
+    <section id="tab-overview" class="tab-pane">
+      <div class="section-header">
+        <h2 class="section-title" id="wsHeading">加载中…</h2>
+        <span class="section-meta" id="runMeta"></span>
+      </div>
+
+      <div id="kpiGrid" class="kpi-grid"></div>
+
+      <div class="equation-box">
+        <div class="equation-title">中转清算科目平衡恒等式（全链路整数分位核算 · 零浮点误差）</div>
+        <div id="equationFlow" class="equation-flow"></div>
+      </div>
+
+      <div class="section-header">
+        <h3 class="section-title">四级确定性匹配瀑布流</h3>
+        <span class="section-meta">遇到多候选同额碰撞时主动拒识转入人工待查，保证 0% 误平账率</span>
+      </div>
+      <div id="stageStrip" class="stage-strip"></div>
+
+      <div class="section-header">
+        <h3 class="section-title">高优先级待决异常速览</h3>
+        <span class="section-meta">点击任意条目进入左右凭证对照与人工审批台</span>
+      </div>
+      <div class="ledger-table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>级别</th>
+              <th>异常类型</th>
+              <th>异常标题</th>
+              <th class="text-right">资金敞口</th>
+              <th>当前状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="overviewExcBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: Exceptions & HITL Approval -->
+    <section id="tab-exceptions" class="tab-pane" style="display:none;">
+      <div class="section-header">
+        <h2 class="section-title">挂账异常凭证溯源与人工审批门禁</h2>
+        <span class="section-meta">Agent 仅具只读取证与提案权（pending），审批结果写入 SHA-256 哈希审计链</span>
+      </div>
+      <div class="workbench-split">
+        <div id="excListPane" class="exc-list"></div>
+        <div id="excDetailPane" class="exc-detail-pane">
+          <p style="color:var(--ink-muted);">请从左侧选择一条挂账异常查看原始凭证与处置提案。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Matched Groups -->
+    <section id="tab-matches" class="tab-pane" style="display:none;">
+      <div class="section-header">
+        <h2 class="section-title">已勾稽凭证组明细（支持 1:1、N:1 批次清算、1:N 拆单）</h2>
+        <div>
+          <select id="stageFilter" class="ws-select">
+            <option value="">全部层级</option>
+            <option value="exact_id">Stage 1 · 单号精确</option>
+            <option value="fuzzy_memo_net">Stage 2 · 附言与对手方净额</option>
+            <option value="subset_n_to_1">Stage 3A · 多对一批次合单</option>
+            <option value="subset_1_to_n">Stage 3B · 一对多拆单付款</option>
+            <option value="refund_chain">Stage 4 · 退款冲正链</option>
+          </select>
+        </div>
+      </div>
+      <div class="ledger-table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>匹配层级</th>
+              <th>业务订单号</th>
+              <th>渠道/银行流水号</th>
+              <th class="text-right">订单原额</th>
+              <th class="text-right">渠道手续费</th>
+              <th class="text-right">实收净额</th>
+              <th class="text-right">分币尾差</th>
+              <th>核销依据</th>
+            </tr>
+          </thead>
+          <tbody id="matchesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 4: Double-entry Clearing Journal -->
+    <section id="tab-journal" class="tab-pane" style="display:none;">
+      <div class="section-header">
+        <h2 class="section-title">复式记账『中转清算科目』分录表</h2>
+        <span id="journalBalanceBadge" class="pill pill-approved">借贷校验中</span>
+      </div>
+      <div class="ledger-table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>行号</th>
+              <th>科目编码</th>
+              <th>会计科目名称</th>
+              <th class="text-right">借方金额 (Debit)</th>
+              <th class="text-right">贷方金额 (Credit)</th>
+              <th>分录摘要</th>
+              <th>来源凭证</th>
+            </tr>
+          </thead>
+          <tbody id="journalBody"></tbody>
+          <tfoot id="journalFoot"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 5: Benchmark Eval & Hash Audit Chain -->
+    <section id="tab-eval" class="tab-pane" style="display:none;">
+      <div class="section-header">
+        <h2 class="section-title">三基线量化对照评测（Ground-Truth Benchmark）</h2>
+        <span class="section-meta">复现传统精确对账漏配与朴素模糊脚本误平账缺陷</span>
+      </div>
+      <div class="ledger-table-wrap" style="margin-bottom:28px;">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>对账方案</th>
+              <th class="text-right">正确勾稽 (TP)</th>
+              <th class="text-right">误平账 (FP)</th>
+              <th class="text-right">漏配/转人工 (FN)</th>
+              <th class="text-right">精确率 Precision</th>
+              <th class="text-right">召回率 Recall</th>
+              <th class="text-right">F1</th>
+              <th class="text-right">误平账率</th>
+            </tr>
+          </thead>
+          <tbody id="evalBody"></tbody>
+        </table>
+      </div>
+
+      <div class="section-header">
+        <h3 class="section-title">防篡改 SHA-256 哈希审计链</h3>
+        <span id="auditVerifyBadge" class="pill pill-approved">验链通过</span>
+      </div>
+      <div class="ledger-table-wrap">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>序号</th>
+              <th>UTC 时间</th>
+              <th>执行主体</th>
+              <th>动作</th>
+              <th>目标对象</th>
+              <th>前序哈希 → 当前哈希</th>
+            </tr>
+          </thead>
+          <tbody id="auditBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- CSV Import Modal -->
+  <div id="importModal" class="modal-backdrop">
+    <div class="modal-panel">
+      <div class="section-header">
+        <h3 class="section-title">导入 CSV 账单流水</h3>
+        <button id="btnCloseImport" class="btn">关闭</button>
+      </div>
+      <div style="display:grid; gap:12px;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+          <label>
+            <div class="kpi-label">账单格式适配器</div>
+            <select id="impProfile" class="ws-select" style="width:100%;">
+              <option value="auto">自动识别表头 (Auto)</option>
+              <option value="orders_csv">业务订单表 / NewAPI 充值表</option>
+              <option value="alipay_wechat_csv">支付宝 / 微信商户结算单</option>
+              <option value="stripe_balance_csv">Stripe 结算流水单</option>
+              <option value="bank_statement_csv">企业网银公户回单</option>
+            </select>
+          </label>
+          <label>
+            <div class="kpi-label">选择本地 CSV 文件</div>
+            <input type="file" id="impFile" accept=".csv,.txt" class="input-text" style="width:100%;" />
+          </label>
+        </div>
+        <label>
+          <div class="kpi-label">或直接粘贴 CSV 内容</div>
+          <textarea id="impCsvText" rows="7" class="input-text num" style="width:100%;" placeholder="order_id,amount,currency,status,occurred_at,customer,memo"></textarea>
+        </label>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button id="btnSubmitImport" class="btn btn-primary">解析导入并重跑对账</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
