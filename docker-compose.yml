@@ -1,0 +1,15 @@
+services:
+  clearbook:
+    build: .
+    ports:
+      - "8420:8420"
+    volumes:
+      - clearbook_data:/app/data
+    environment:
+      - CLEARBOOK_LLM_BASE_URL=${CLEARBOOK_LLM_BASE_URL:-}
+      - CLEARBOOK_LLM_MODEL=${CLEARBOOK_LLM_MODEL:-}
+      - CLEARBOOK_LLM_API_KEY=${CLEARBOOK_LLM_API_KEY:-}
+    restart: unless-stopped
+
+volumes:
+  clearbook_data:
