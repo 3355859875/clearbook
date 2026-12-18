@@ -18,11 +18,13 @@ from .storage import ClearbookStore
 MCP_TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_workspaces",
+        "annotations": {"title": "列出对账工作区", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "description": "列出清账系统中的所有对账工作区及其最新对账批次摘要。",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "get_clearing_summary",
+        "annotations": {"title": "读取清算平衡摘要", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "description": "读取指定工作区或对账批次的清算平衡表与复式分录平衡状态。",
         "inputSchema": {
             "type": "object",
@@ -35,6 +37,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "list_exceptions",
+        "annotations": {"title": "列出挂账异常", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "description": "列出某个对账批次下的挂账异常清单（可按状态或异常类别过滤）。",
         "inputSchema": {
             "type": "object",
@@ -48,6 +51,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "inspect_exception",
+        "annotations": {"title": "查看异常凭证快照", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "description": "查看单条挂账异常的完整原始凭证快照（主记录、候选记录与已有处置提案）。",
         "inputSchema": {
             "type": "object",
@@ -59,6 +63,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "search_records",
+        "annotations": {"title": "搜索凭证记录", "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "description": "在指定工作区搜索历史订单、渠道结算流水或银行回单（支持单号、客户名、备注关键词）。",
         "inputSchema": {
             "type": "object",
@@ -71,6 +76,15 @@ MCP_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "propose_resolution",
+        # 只写入 pending 待审提案、不改账本；但同一 Agent 对同一异常重复提交会覆盖其旧提案内容，
+        # 因此如实标注 destructiveHint=True（按 MCP 规范，False 仅适用于纯追加写入）。
+        "annotations": {
+            "title": "提交待审处置提案",
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "description": "为某条挂账异常提交带真实证据 ID 的结构化处置提案（固定进入 pending 人工审批队列，不能直接平账）。",
         "inputSchema": {
             "type": "object",

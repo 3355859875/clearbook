@@ -10,6 +10,8 @@ route ambiguous collisions, webhook drop-orders, and chargebacks to guardrailed 
 
 [简体中文](README.md) · **English**
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/3355859875/clearbook?variant=verified)](https://m8ven.ai/mcp/3355859875/clearbook?s=readme)
+
 ![Clearing Overview & Accounting Identity](docs/images/overview.png)
 
 </div>

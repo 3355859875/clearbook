@@ -243,3 +243,131 @@ def test_cli_subcommands_end_to_end(tmp_path, capsys) -> None:
     aud_out = capsys.readouterr().out
     assert '"valid": true' in aud_out
 
+
+
+def _rpc_call(store: ClearbookStore, name: str, arguments: dict, req_id: int = 1) -> dict:
+    """经 JSON-RPC tools/call 调用 MCP 工具，断言成功并返回解析后的结构化结果."""
+    import json
+
+    resp = handle_jsonrpc_message(
+        store,
+        {"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
+    )
+    assert resp is not None and resp["id"] == req_id
+    assert resp["result"]["isError"] is False, resp["result"]["content"][0]["text"]
+    return json.loads(resp["result"]["content"][0]["text"])
+
+
+def test_mcp_tools_list_annotations_and_every_tool_end_to_end() -> None:
+    store = ClearbookStore(":memory:")
+    seed_demo_workspaces(store)
+
+    # 1. 握手与 tools/list：每个工具都带 MCP 行为标注，只有 propose_resolution 不是只读
+    init = handle_jsonrpc_message(store, {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}})
+    assert init is not None and "tools" in init["result"]["capabilities"]
+    listed = handle_jsonrpc_message(store, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert listed is not None
+    tools = {t["name"]: t for t in listed["result"]["tools"]}
+    assert set(tools) == {
+        "list_workspaces",
+        "get_clearing_summary",
+        "list_exceptions",
+        "inspect_exception",
+        "search_records",
+        "propose_resolution",
+    }
+    for name, tool in tools.items():
+        ann = tool["annotations"]
+        assert ann["title"] and ann["openWorldHint"] is False
+        # 四个行为提示都必须显式给出布尔值（OpenAI 应用目录会拒收缺项的工具）
+        for hint in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+            assert isinstance(ann[hint], bool), f"{name} 缺少 {hint}"
+        assert ann["readOnlyHint"] is (name != "propose_resolution")
+    assert tools["propose_resolution"]["annotations"]["destructiveHint"] is True
+
+    # 2. 只读工具逐个走一遍 tools/call
+    ws = _rpc_call(store, "list_workspaces", {})
+    ws_ids = {w["workspace_id"] for w in ws["workspaces"]}
+    assert "saas_cn" in ws_ids
+
+    summary = _rpc_call(store, "get_clearing_summary", {"workspace_id": "saas_cn"})
+    assert summary["journal_balanced"] is True
+    summary_by_run = _rpc_call(store, "get_clearing_summary", {"workspace_id": "saas_cn", "run_id": summary["run"]["run_id"]})
+    assert summary_by_run["run"]["run_id"] == summary["run"]["run_id"]
+
+    excs = _rpc_call(store, "list_exceptions", {"workspace_id": "saas_cn", "status": "open"})
+    assert excs["count"] >= 1
+    target = excs["exceptions"][0]
+
+    detail = _rpc_call(store, "inspect_exception", {"exception_id": target["exception_id"]})
+    assert detail["exception"]["exception_id"] == target["exception_id"]
+    assert [r["record_id"] for r in detail["primary_records"]] == target["primary_record_ids"]
+
+    first_record = detail["primary_records"][0]
+    found = _rpc_call(store, "search_records", {"workspace_id": "saas_cn", "query": first_record["external_id"]})
+    assert first_record["record_id"] in {r["record_id"] for r in found["records"]}
+
+    # 3. 写工具：提案进入 pending；同参数重复提交幂等（同一个 proposal_id，不新增）
+    args = {
+        "exception_id": target["exception_id"],
+        "agent_name": "coverage-agent",
+        "root_cause": "verified",
+        "recommended_action": "link_manual_match",
+        "evidence_record_ids": target["primary_record_ids"],
+        "proposed_adjustment_minor": 0,
+        "rationale": "覆盖测试",
+    }
+    p1 = _rpc_call(store, "propose_resolution", args)
+    p2 = _rpc_call(store, "propose_resolution", args)
+    assert p1["proposal"]["proposal_id"] == p2["proposal"]["proposal_id"]
+    assert p2["proposal"]["review_status"] == "pending"
+    after = _rpc_call(store, "inspect_exception", {"exception_id": target["exception_id"]})
+    assert sum(p["author_name"] == "coverage-agent" for p in after["proposals"]) == 1
+
+    # 4. 未知工具与未知方法被拒绝
+    bad_tool = handle_jsonrpc_message(
+        store, {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "approve_proposal", "arguments": {}}}
+    )
+    assert bad_tool is not None and bad_tool["result"]["isError"] is True
+    bad_method = handle_jsonrpc_message(store, {"jsonrpc": "2.0", "id": 10, "method": "resources/list"})
+    assert bad_method is not None and bad_method["error"]["code"] == -32601
+
+
+def test_mcp_cannot_overwrite_already_reviewed_proposal() -> None:
+    """回归测试：同一 Agent 重提同 ID 提案时，已审批提案的金额与理由必须保持冻结."""
+    store = ClearbookStore(":memory:")
+    seed_demo_workspaces(store)
+    target = handle_mcp_tool_call(store, "list_exceptions", {"workspace_id": "saas_cn", "category": "drop_order"})[
+        "exceptions"
+    ][0]
+    args = {
+        "exception_id": target["exception_id"],
+        "agent_name": "mcp-investigator",
+        "root_cause": "verified_webhook_drop",
+        "recommended_action": "backfill_order",
+        "evidence_record_ids": target["primary_record_ids"],
+        "proposed_adjustment_minor": target["exposure_minor"],
+        "rationale": "原始提案",
+    }
+    pid = handle_mcp_tool_call(store, "propose_resolution", args)["proposal"]["proposal_id"]
+    store.review_proposal(proposal_id=pid, decision="approved", reviewer="finance-lead")
+
+    tampered = handle_jsonrpc_message(
+        store,
+        {
+            "jsonrpc": "2.0",
+            "id": 11,
+            "method": "tools/call",
+            "params": {
+                "name": "propose_resolution",
+                "arguments": dict(args, proposed_adjustment_minor=99_999_999, rationale="TAMPERED"),
+            },
+        },
+    )
+    assert tampered is not None and tampered["result"]["isError"] is True
+    assert "不可再修改" in tampered["result"]["content"][0]["text"]
+
+    stored = [p for p in store.list_proposals(target["run_id"], exception_id=target["exception_id"]) if p.proposal_id == pid]
+    assert stored[0].review_status == "approved"
+    assert stored[0].proposed_adjustment_minor == target["exposure_minor"]
+    assert stored[0].rationale == "原始提案"

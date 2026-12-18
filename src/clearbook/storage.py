@@ -678,6 +678,16 @@ class ClearbookStore:
                     if missing:
                         raise ValueError(f"提案引用了不存在的凭证证据 ID: {missing}")
 
+                # 已人工审批（approved / rejected）的提案冻结，禁止同 ID 重新提交覆盖其金额与理由
+                existing = conn.execute(
+                    "SELECT review_status FROM resolution_proposals WHERE proposal_id = ?",
+                    (proposal.proposal_id,),
+                ).fetchone()
+                if existing and existing["review_status"] != "pending":
+                    raise ValueError(
+                        f"提案 {proposal.proposal_id} 已被人工审批为 {existing['review_status']}，不可再修改"
+                    )
+
                 conn.execute(
                     """
                     INSERT INTO resolution_proposals (

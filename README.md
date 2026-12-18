@@ -10,6 +10,8 @@
 
 **简体中文** · [English](README.en.md)
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/3355859875/clearbook?variant=verified)](https://m8ven.ai/mcp/3355859875/clearbook?s=readme)
+
 ![清算总览与平衡恒等式](docs/images/overview.png)
 
 </div>
@@ -133,6 +135,7 @@ docker compose up -d --build
 ## 当前进度
 
 - **v0.1 已完成**：多格式 CSV 清洗导入、四级确定性匹配引擎、8 类异常分类与离线取证、人工审批门禁、复式清算分录导出、SHA-256 哈希审计验链、标准 MCP stdio 服务端、原生 Web 工作台及三基线评测套件（8 项自动化测试全部通过）。
+- **20261218 安全修复**：已人工审批的处置提案冻结，Agent 不能再以同 ID 重提覆盖其金额与理由（MCP 与 HTTP API 同时生效）；6 个 MCP 工具补全 `readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint` 标注；自动化测试增至 10 项。已在 [M8ven](https://m8ven.ai/mcp/3355859875/clearbook) 认领并接入其只读 GitHub App，每次推送自动复检。
 - **下一步**：接入 PDF 银行回单本地版面抽取器、支持多币种实时汇率区间折算，以及飞书 / 钉钉审批卡片推送。
 
 ## 许可证
